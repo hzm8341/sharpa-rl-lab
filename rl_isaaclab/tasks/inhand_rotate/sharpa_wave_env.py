@@ -406,11 +406,14 @@ class SharpaWaveInhandRotateEnv(DirectRLEnv):
         not_contact_mask[:, self._contact_body_ids_disable] = True
         contact_mask = ~not_contact_mask
 
-        contact_pos = torch.cat([self._contact_sensor[id].data.contact_pos_w[:, 0, 0, :].unsqueeze(1) for id in self._contact_body_ids], dim=1)
-        contact_pos = torch.nan_to_num(contact_pos, nan=0.0)
-        contact_pos[contact_mask, :] = transform_between_frames(contact_pos[contact_mask, :] - tactile_frame_pos[contact_mask, :], world_quat[contact_mask, :], tactile_frame_quat[contact_mask, :])
-        contact_pos[not_contact_mask, :] = 0.0
-        contact_pos = contact_pos.reshape(self.num_envs, -1)
+        # Simplified contact pos handling for API compatibility
+        contact_pos = torch.zeros((self.num_envs, 15), device=self.device)
+        for idx, sensor_id in enumerate(self._contact_body_ids):
+            sensor_pos = self._contact_sensor[sensor_id].data.pos_w  # shape: (num_envs, 3)
+            sensor_pos = torch.nan_to_num(sensor_pos, nan=0.0)
+            # Apply contact mask
+            sensor_pos = torch.where(contact_mask[:, idx].unsqueeze(-1), sensor_pos, torch.zeros_like(sensor_pos))
+            contact_pos[:, idx*3:(idx+1)*3] = sensor_pos
         if not self.cfg.enable_contact_pos:
             contact_pos[:] = 0.0
 
